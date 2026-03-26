@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Source Matcher</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0c0d0f; display: flex; justify-content: center; padding: 2rem 1rem 4rem; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #root { width: 100%; max-width: 660px; }
+  textarea, input, select, button { font-family: inherit; }
+  textarea:focus, input:focus { outline: none; }
+  a { color: inherit; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #18191d; } ::-webkit-scrollbar-thumb { background: #2a2c32; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+
+// ── CONFIGURATION ──────────────────────────────────────────────────────────────
+// After you deploy your Cloudflare Worker, paste its URL here:
+const PROXY_URL = "https://YOUR_WORKER.YOUR_SUBDOMAIN.workers.dev";
+// ──────────────────────────────────────────────────────────────────────────────
+
+const { useState } = React;
+
+const D = {
+  bg:     "#111214", bg2: "#18191d", bg3: "#1f2126",
+  border: "#2a2c32", border2: "#3a3d46",
+  text:   "#e8eaf0", text2: "#8b909e", text3: "#555a66",
+  accent: "#4f8ef7", chip: "#1e2028",
+};
+
+const LANG_COLORS = ["#e8a838","#3ecf8e","#b06ef7","#e05a8a","#4fc4cf"];
+
+const TAG_OPTIONS = [
+  {value:"CH",desc:"Chatter"},{value:"MN",desc:"Major News"},{value:"LN",desc:"Local News"},
+  {value:"MB",desc:"Major Blog"},{value:"BL",desc:"Blog"},{value:"RP",desc:"Reporter"},
+  {value:"ER",desc:"Emergency Responder"},{value:"GOV",desc:"Government"},{value:"NGO",desc:"NGO"},
+  {value:"UN",desc:"University"},{value:"EN",desc:"Entertainment"},{value:"SP",desc:"Sports"},
+  {value:"CO",desc:"Corporate"},{value:"MC",desc:"Market Commentary"},{value:"ST",desc:"Stock Talk"},
+  {value:"UNK",desc:"Unknown"},
+];
+
+const SEC_PLATFORMS = [
+  {id:"telegram",label:"Telegram",   icon:"T",color:"#2AABEE",buildUrl:q=>`https://tgstat.com/search?q=${encodeURIComponent(q)}`},
+  {id:"facebook",label:"Facebook",   icon:"f",color:"#1877F2",buildUrl:q=>`https://www.facebook.com/search/posts?q=${encodeURIComponent(q)}`},
+  {id:"bluesky", label:"Bluesky",    icon:"B",color:"#0085FF",buildUrl:q=>`https://bsky.app/search?q=${encodeURIComponent(q)}`},
+  {id:"gnews",   label:"Google News",icon:"N",color:"#EA4335",buildUrl:q=>`https://news.google.com/search?q=${encodeURIComponent(q)}`},
+];
+
+const gUrl = (q, quoted=true) =>
+  `https://www.google.com/search?q=${encodeURIComponent(quoted?`"${q}"`:q)}&tbs=qdr:h3`;
+
+function CopyBtn({text}) {
+  const [copied,setCopied] = useState(false);
+  return (
+    <button onClick={e=>{e.preventDefault();navigator.clipboard.writeText(text).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),1500)});}}
+      style={{fontSize:"11px",padding:"2px 8px",cursor:"pointer",borderRadius:"20px",border:`0.5px solid ${D.border2}`,background:"transparent",color:D.text3,flexShrink:0}}>
+      {copied?"✓":"copy"}
+    </button>
+  );
+}
+
+function TermBlock({label,labelColor,terms,broadQuery,broadLabel,chipLang,accentColor}) {
+  const bg     = chipLang==="orig"?"#1a1e30":chipLang==="regional"?"#1c1e26":D.chip;
+  const borderC= chipLang==="orig"?"#3a4060":chipLang==="regional"?"#2e3040":D.border;
+  const badgeBg= chipLang==="orig"?"#2a3050":chipLang==="regional"?"#252535":D.bg3;
+  const badgeColor= chipLang==="orig"?"#7a9af7":chipLang==="regional"?(accentColor||D.text2):D.text3;
+  return (
+    <div>
+      <div style={{fontSize:"11px",fontWeight:600,color:labelColor,marginBottom:"10px",textTransform:"uppercase",letterSpacing:"0.07em"}}>{label}</div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"7px",marginBottom:"8px"}}>
+        {(terms||[]).map((term,i)=>(
+          <a key={i} href={gUrl(term)} target="_blank" rel="noreferrer" style={{textDecoration:"none"}}>
+            <div style={{display:"inline-flex",alignItems:"center",gap:"6px",padding:"7px 12px 7px 10px",borderRadius:"10px",border:`1px solid ${borderC}`,background:bg,cursor:"pointer"}}>
+              <span style={{fontSize:"11px",fontWeight:700,color:"#4285F4"}}>G</span>
+              {chipLang!=="en"&&<span style={{fontSize:"10px",padding:"1px 5px",borderRadius:"4px",background:badgeBg,color:badgeColor,fontWeight:500}}>{chipLang==="orig"?"orig":"local"}</span>}
+              <span style={{fontSize:"13px",color:D.text,fontWeight:500}}>{term}</span>
+              <span style={{fontSize:"11px",color:D.text3}}>↗</span>
+            </div>
+          </a>
+        ))}
+      </div>
+      {broadQuery&&(
+        <div style={{display:"flex",alignItems:"center",gap:"8px",marginTop:"4px"}}>
+          <a href={gUrl(broadQuery,false)} target="_blank" rel="noreferrer"
+            style={{fontSize:"13px",color:D.accent,textDecoration:"none",display:"flex",alignItems:"center",gap:"5px"}}>
+            <span style={{fontSize:"11px",fontWeight:700,color:"#4285F4"}}>G</span>
+            {broadLabel}: <em style={{fontStyle:"normal",fontWeight:500}}>{broadQuery}</em> ↗
+          </a>
+          <CopyBtn text={broadQuery}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  const [content,  setContent]  = useState("");
+  const [handle,   setHandle]   = useState("");
+  const [tag,      setTag]      = useState("GOV");
+  const [loading,  setLoading]  = useState(false);
+  const [result,   setResult]   = useState(null);
+  const [error,    setError]    = useState(null);
+  const [tagOpen,  setTagOpen]  = useState(false);
+  const selectedTag = TAG_OPTIONS.find(t=>t.value===tag);
+
+  const analyze = async () => {
+    if (!content.trim()) return;
+    if (PROXY_URL.includes("YOUR_WORKER")) {
+      setError("Please set your PROXY_URL at the top of this file before using the tool.");
+      return;
+    }
+    setLoading(true); setError(null); setResult(null);
+
+    const prompt = `You are an OSINT research assistant. A journalist needs to verify this X/Twitter post by finding the original source on another platform.
+
+Post: ${content}
+Handle: ${handle||"unknown"}
+Tag: ${tag}
+
+Extract search terms in ALL relevant languages. Consider:
+1. What language is the post written in?
+2. What is the likely regional/local language of the people and orgs mentioned? (IDF/Israel→Hebrew; Senegal→French; Morocco→Arabic+French; Horn of Africa→Arabic+Amharic)
+3. Are there additional regional languages worth searching?
+
+IMPORTANT: Always include specific numbers (casualty counts, dates, quantities) as search terms — combine them with their context noun, e.g. "14 injured", "14 مصاباً". Numbers are often the most distinctive verifiable element.
+
+Respond ONLY with valid JSON, no markdown, no backticks:
+{
+  "keyTermsOriginal": [],
+  "broadQueryOriginal": "",
+  "regionalLanguages": [{"language":"","script":"","keyTerms":[],"broadQuery":""}],
+  "keyTermsEnglish": [],
+  "broadQueryEnglish": "",
+  "region": "",
+  "hint": "",
+  "translationEN": ""
+}
+
+keyTermsOriginal: terms exactly as in post if non-English, else [].
+regionalLanguages: every language local sources would realistically use. Never English here.
+keyTermsEnglish: 3-5 English terms — proper nouns, orgs, places, numbers+context.
+translationEN: clean literal English translation if post is non-English, else "".
+All terms must be specific — no generic words.`;
+
+    try {
+      const resp = await fetch(PROXY_URL, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          model:"claude-sonnet-4-20250514",
+          max_tokens:700,
+          messages:[{role:"user",content:prompt}]
+        })
+      });
+      const data = await resp.json();
+      const text = data.content.map(i=>i.text||"").join("");
+      const parsed = JSON.parse(text.replace(/```json|```/g,"").trim());
+      setResult(parsed);
+    } catch(e) {
+      setError("Analysis failed — check your proxy URL or try again.");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div style={{padding:"1.5rem 0",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",maxWidth:"640px"}}>
+      <div style={{marginBottom:"1.25rem"}}>
+        <h2 style={{fontSize:"17px",fontWeight:500,margin:"0 0 2px",color:D.text}}>Source matcher</h2>
+        <p style={{fontSize:"12px",color:D.text2,margin:0}}>Paste a post → get fast search links to find the original source elsewhere</p>
+      </div>
+
+      <div style={{background:D.bg2,border:`0.5px solid ${D.border}`,borderRadius:"12px",padding:"14px 16px",marginBottom:"10px"}}>
+        <textarea value={content} onChange={e=>setContent(e.target.value)}
+          onKeyDown={e=>{if(e.key==="Enter"&&e.metaKey)analyze();}}
+          placeholder="Paste post text here…" rows={4}
+          style={{width:"100%",resize:"none",fontSize:"14px",border:"none",outline:"none",background:"transparent",color:D.text,lineHeight:1.6,padding:0,caretColor:D.accent}}/>
+        <div style={{borderTop:`0.5px solid ${D.border}`,marginTop:"10px",paddingTop:"10px",display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap"}}>
+          <input value={handle} onChange={e=>setHandle(e.target.value)} placeholder="@handle"
+            style={{fontSize:"13px",padding:"5px 10px",borderRadius:"8px",border:`0.5px solid ${D.border2}`,background:D.bg3,color:D.text,width:"130px",outline:"none"}}/>
+
+          <div style={{position:"relative"}}>
+            <button onClick={()=>setTagOpen(o=>!o)}
+              style={{fontSize:"12px",padding:"5px 10px",borderRadius:"8px",cursor:"pointer",fontWeight:500,border:`0.5px solid ${D.border2}`,background:D.bg3,color:D.text,display:"flex",alignItems:"center",gap:"6px"}}>
+              <span style={{color:D.accent}}>{selectedTag.value}</span>
+              <span style={{color:D.text2,fontWeight:400,fontSize:"11px"}}>{selectedTag.desc}</span>
+              <span style={{color:D.text3,fontSize:"10px"}}>▾</span>
+            </button>
+            {tagOpen&&(
+              <div style={{position:"absolute",top:"calc(100% + 4px)",left:0,zIndex:99,background:D.bg2,border:`0.5px solid ${D.border2}`,borderRadius:"10px",padding:"6px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:"2px",width:"280px",boxShadow:"0 8px 24px rgba(0,0,0,0.6)"}}>
+                {TAG_OPTIONS.map(t=>(
+                  <button key={t.value} onClick={()=>{setTag(t.value);setTagOpen(false);}}
+                    style={{fontSize:"12px",padding:"6px 8px",borderRadius:"6px",cursor:"pointer",border:"none",background:tag===t.value?D.bg3:"transparent",color:tag===t.value?D.text:D.text2,textAlign:"left",display:"flex",gap:"6px",alignItems:"center"}}>
+                    <span style={{fontWeight:600,color:tag===t.value?D.accent:D.text3,minWidth:"30px"}}>{t.value}</span>
+                    <span style={{fontSize:"11px"}}>{t.desc}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button onClick={analyze} disabled={loading||!content.trim()}
+            style={{marginLeft:"auto",fontSize:"13px",padding:"6px 14px",borderRadius:"8px",border:`0.5px solid ${D.border2}`,background:content.trim()&&!loading?D.accent:D.bg3,color:content.trim()&&!loading?"#fff":D.text3,cursor:content.trim()&&!loading?"pointer":"default",fontWeight:500,transition:"background 0.15s"}}>
+            {loading?"Analyzing…":"Analyze ↗"}
+          </button>
+        </div>
+      </div>
+
+      {error&&<p style={{color:"#e05a5a",fontSize:"13px",margin:"8px 0"}}>{error}</p>}
+
+      {result&&(
+        <div style={{display:"flex",flexDirection:"column",gap:"1.25rem",marginTop:"1.25rem"}}>
+          <div style={{display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap"}}>
+            {result.region&&<span style={{fontSize:"12px",padding:"3px 9px",borderRadius:"20px",background:D.bg3,color:D.text2,border:`0.5px solid ${D.border}`}}>{result.region}</span>}
+            {result.hint&&<span style={{fontSize:"13px",color:D.text2}}>{result.hint}</span>}
+          </div>
+
+          {result.translationEN&&(
+            <div style={{background:D.bg2,border:`0.5px solid ${D.border}`,borderRadius:"10px",padding:"12px 14px"}}>
+              <div style={{fontSize:"10px",fontWeight:600,color:D.text3,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:"6px"}}>Translation</div>
+              <p style={{fontSize:"13px",color:D.text2,margin:0,lineHeight:1.6}}>{result.translationEN}</p>
+            </div>
+          )}
+
+          {result.keyTermsOriginal?.length>0&&(
+            <TermBlock label="Google — post language" labelColor="#7a9af7"
+              terms={result.keyTermsOriginal} broadQuery={result.broadQueryOriginal}
+              broadLabel="Full story (post language)" chipLang="orig"/>
+          )}
+
+          {(result.regionalLanguages||[]).map((rl,i)=>rl.keyTerms?.length>0&&(
+            <TermBlock key={i} label={`Google — ${rl.language}`} labelColor={LANG_COLORS[i%LANG_COLORS.length]}
+              terms={rl.keyTerms} broadQuery={rl.broadQuery}
+              broadLabel={`Full story (${rl.language})`} chipLang="regional"
+              accentColor={LANG_COLORS[i%LANG_COLORS.length]}/>
+          ))}
+
+          <TermBlock label="Google — English" labelColor={D.text2}
+            terms={result.keyTermsEnglish||[]} broadQuery={result.broadQueryEnglish}
+            broadLabel="Full story" chipLang="en"/>
+
+          <div style={{borderTop:`0.5px solid ${D.border}`}}/>
+
+          <div>
+            <div style={{fontSize:"11px",fontWeight:600,color:D.text3,marginBottom:"10px",textTransform:"uppercase",letterSpacing:"0.07em"}}>Also check</div>
+            <div style={{display:"flex",flexDirection:"column",gap:"5px"}}>
+              {SEC_PLATFORMS.map(p=>{
+                const q=result.broadQueryEnglish||"";
+                return(
+                  <div key={p.id} style={{display:"flex",alignItems:"center",gap:"10px",padding:"8px 12px",borderRadius:"8px",border:`0.5px solid ${D.border}`,background:D.bg2}}>
+                    <span style={{width:"22px",height:"22px",borderRadius:"6px",background:p.color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:700,color:"#fff",flexShrink:0}}>{p.icon}</span>
+                    <a href={p.buildUrl(q)} target="_blank" rel="noreferrer"
+                      style={{fontSize:"13px",fontWeight:500,color:D.text,textDecoration:"none",flexShrink:0}}>{p.label} ↗</a>
+                    <span style={{fontSize:"12px",color:D.text3,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{q}</span>
+                    <CopyBtn text={q}/>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
